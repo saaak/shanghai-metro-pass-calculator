@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上海地铁计次票动态计算器</title>
+<meta name="description" content="按开始日期、实际打卡和周末出行，动态计算上海地铁计次票怎么买最划算。数据只存在本机浏览器。">
+<style>
+  :root{--blue:#254ea0;--red:#cd2d28;--orange:#d97706;--ink:#1e293b;--sub:#64748b;--line:#dbe3ee;--bg:#f4f7fb;--card:#fff}
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;padding:28px 20px}
+  header h1{margin:0 0 8px;font-size:28px} header p{margin:0;opacity:.92;line-height:1.6}
+  main{max-width:1080px;margin:0 auto;padding:18px 14px 48px;display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .card h2{margin:0 0 14px;font-size:20px} .hint{color:var(--sub);font-size:14px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  label{font-size:14px;color:var(--sub);display:grid;gap:6px}
+  input,select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);width:100%}
+  button{font:inherit;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;background:var(--blue);color:#fff}
+  button.secondary{background:#e8eef8;color:var(--blue)} button.red{background:var(--red)} button.orange{background:var(--orange)}
+  button.small{padding:6px 10px;font-size:14px} .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .big{font-size:34px;font-weight:800} .accent{color:var(--blue)} .warn{color:var(--red)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+  .stat{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px}
+  .stat .v{font-size:26px;font-weight:800;margin-top:4px} .stat .k{color:var(--sub);font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:15px} th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .day{border:1px solid var(--line);border-radius:10px;padding:7px;min-height:74px;background:#fff;font-size:13px}
+  .day.off{background:#f1f5f9;color:var(--sub)} .day.act{border:2px solid var(--orange);background:#fff7e8}
+  .day .d{font-weight:700} .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:3px 2px 0 0}
+  .dot.p{background:var(--blue)} .dot.r{background:var(--red)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8eef8;color:var(--blue);font-size:13px}
+  .tag.red{background:#fdecec;color:var(--red)} .tag.orange{background:#fff1de;color:var(--orange)}
+  ul.clean{list-style:none;padding:0;margin:0;display:grid;gap:8px} li.item{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:8px 0}
+  footer{color:var(--sub);font-size:13px;line-height:1.7}
+  @media(max-width:640px){.cal{grid-template-columns:repeat(4,1fr)}header h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>上海地铁计次票动态计算器</h1>
+  <p>选开始日期 → 每次乘车打卡（周末出行也算）→ 实时重算后面怎么买最划算。打卡数据只存在你自己的浏览器里，不上传。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. 基本设置</h2>
+    <div class="grid">
+      <label>规划开始日期<input type="date" id="startDate"></label>
+      <label>规划结束日期<input type="date" id="endDate"></label>
+      <label>通勤单程票价（元）<input type="number" id="commuteFare" min="0" step="0.5"></label>
+      <label>工作日每天乘车次数<input type="number" id="commuteTrips" min="0" max="8" step="1"></label>
+      <label>周末/假期每天预计次数<input type="number" id="weekendTrips" min="0" max="8" step="1"></label>
+      <label>周末/假期单程票价（元）<input type="number" id="weekendFare" min="0" step="0.5"></label>
+    </div>
+    <p class="hint">内置 2027 年法定节假日与调休。其他年份按周一至周五为工作日估算，年假、出差请在下面加“不通勤日期”。计次票四档：35次190元、45次210元、60次270元、90次390元，激活当日及之后30个自然日有效；直接刷自然月累计满90元后9折。</p>
+    <div class="row">
+      <button class="secondary" id="preset2027">按 2027-01-04 开始算全年</button>
+      <button class="secondary" id="presetToday">从今天开始</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. 当前计次票</h2>
+    <div class="grid">
+      <label>状态
+        <select id="passTier">
+          <option value="0">没有正在用的计次票</option>
+          <option value="35">35 次卡</option><option value="45">45 次卡</option>
+          <option value="60">60 次卡</option><option value="90">90 次卡</option>
+        </select></label>
+      <label>激活日期<input type="date" id="passActivation"></label>
+      <label>剩余次数<input type="number" id="passRemaining" min="0" max="90"></label>
+    </div>
+    <p class="hint" id="passInfo"></p>
+    <div class="row">
+      <button class="orange" data-activate="35">今天激活35次</button>
+      <button class="orange" data-activate="45">今天激活45次</button>
+      <button class="orange" data-activate="60">今天激活60次</button>
+      <button class="orange" data-activate="90">今天激活90次</button>
+      <button class="secondary" id="clearPass">清除当前卡</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. 乘车打卡</h2>
+    <div class="row">
+      <button data-checkin="commute-pass">通勤 · 计次票 +1</button>
+      <button data-checkin="weekend-pass">周末出行 · 计次票 +1</button>
+      <button class="red" data-checkin="commute-direct">通勤 · 直接刷 +1</button>
+      <button class="red" data-checkin="weekend-direct">周末出行 · 直接刷 +1</button>
+    </div>
+    <p class="hint">快捷打卡按今天日期记录，票价取上面的通勤/周末票价；用计次票打卡会自动扣剩余次数。补录或改票价用下面表单。</p>
+    <div class="grid">
+      <label>日期<input type="date" id="ciDate"></label>
+      <label>类型<select id="ciType"><option value="通勤">通勤</option><option value="周末出行">周末出行</option><option value="其他">其他</option></select></label>
+      <label>支付方式<select id="ciMethod"><option value="pass">计次票</option><option value="direct">直接刷</option></select></label>
+      <label>单程票价（元）<input type="number" id="ciFare" min="0" step="0.5" value="7"></label>
+      <label>次数<input type="number" id="ciCount" min="1" max="20" value="1"></label>
+    </div>
+    <p><button id="addCheckin">添加打卡</button></p>
+    <ul class="clean" id="checkinList"></ul>
+  </section>
+
+  <section class="card">
+    <h2>4. 假期与额外行程</h2>
+    <div class="grid">
+      <label>不通勤日期（年假/出差）<input type="date" id="leaveDate"></label>
+      <label>额外行程日期<input type="date" id="planDate"></label>
+      <label>额外次数<input type="number" id="planCount" min="1" max="20" value="2"></label>
+      <label>额外单程票价<input type="number" id="planFare" min="0" step="0.5" value="7"></label>
+    </div>
+    <p class="row"><button class="secondary" id="addLeave">添加不通勤日期</button>
+    <button class="secondary" id="addPlan">添加额外行程</button></p>
+    <div id="leavePlanList" class="hint"></div>
+  </section>
+
+  <section class="card">
+    <h2>5. 动态最优建议</h2>
+    <div id="recommendation"><p class="hint">计算中…</p></div>
+    <div class="stats" id="stats"></div>
+    <h3>后续激活计划</h3>
+    <div id="planTable"></div>
+    <h3>未来 42 天逐日安排</h3>
+    <p class="hint"><span class="dot p"></span>计次票 <span class="dot r"></span>直接刷，橙框为激活日。</p>
+    <div class="cal" id="calendar"></div>
+  </section>
+
+  <section class="card">
+    <h2>6. 开始时机敏感性</h2>
+    <p class="hint">比较“在规划开始日就激活某一档”与最优方案，以及把首次激活推迟若干天的总成本（按规划区间计算，推迟期间直接刷）。</p>
+    <p><button id="runSensitivity">计算对比</button></p>
+    <div id="sensitivity"></div>
+  </section>
+
+  <section class="card">
+    <h2>数据</h2>
+    <div class="row">
+      <button class="secondary" id="exportBtn">导出 JSON</button>
+      <label style="display:inline-block">导入 JSON<input type="file" id="importFile" accept="application/json"></label>
+      <button class="red" id="resetBtn">清空全部数据</button>
+    </div>
+  </section>
+  <footer>算法：按天动态规划，状态包括计次票剩余次数、到期日和当月直接刷累计金额；在每个决策点比较激活35/45/60/90次或直接刷。结果是基于你的预计出行估算，实际请以申通地铁规则为准。计次票同一身份证只能持有一份，用完或过期后才能再买；购买后7个自然日内需手动激活。</footer>
+</main>
+<script src="optimizer.js"></script>
+<script>
+'use strict';
+var HOLIDAYS_2027 = ['2027-01-01','2027-01-02','2027-01-03'];
+(function(){var ranges=[['2027-02-05','2027-02-13'],['2027-04-03','2027-04-05'],['2027-05-01','2027-05-05'],['2027-06-09','2027-06-09'],['2027-09-15','2027-09-15'],['2027-10-01','2027-10-07']];
+  ranges.forEach(function(r){for(var d=parseDate(r[0]);d<=parseDate(r[1]);d=addDays(d,1))HOLIDAYS_2027.push(fmt(d));});})();
+var HOLIDAY_SET = new Set(HOLIDAYS_2027);
+var MAKEUP = new Set(['2027-01-31','2027-02-14','2027-05-08','2027-09-26','2027-10-09']);
+var KEY = 'metroPassCalc.v1';
+function parseDate(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2],12);}
+function fmt(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function todayStr(){return fmt(new Date());}
+function isWorkday(iso){var wd=parseDate(iso).getDay();return MAKEUP.has(iso)||(!HOLIDAY_SET.has(iso)&&wd>=1&&wd<=5);}
+function money(x){return (Math.round(x*10)/10).toFixed(1).replace(/\.0$/,'')+' 元';}
+
+var defaultState = {
+  settings:{startDate:'2027-01-04',endDate:'2027-12-31',commuteFare:7,commuteTrips:2,weekendTrips:0,weekendFare:7},
+  pass:{tier:0,activationDate:'',remaining:0},
+  checkins:[], leaveDates:[], plannedTrips:[]
+};
+var state;
+try{ state = JSON.parse(localStorage.getItem(KEY)) || structuredClone(defaultState); }
+catch(e){ state = structuredClone(defaultState); }
+state.settings = Object.assign({}, defaultState.settings, state.settings);
+state.pass = Object.assign({}, defaultState.pass, state.pass);
+state.checkins = state.checkins||[]; state.leaveDates = state.leaveDates||[]; state.plannedTrips = state.plannedTrips||[];
+
+var $ = function(id){return document.getElementById(id);};
+function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function bindSettings(){
+  ['startDate','endDate','commuteFare','commuteTrips','weekendTrips','weekendFare'].forEach(function(id){
+    $(id).value = state.settings[id];
+    $(id).addEventListener('change', function(){
+      state.settings[id] = (id==='startDate'||id==='endDate') ? $(id).value : Number($(id).value);
+      save(); scheduleCalc();
+    });
+  });
+  $('passTier').value = state.pass.tier; $('passActivation').value = state.pass.activationDate;
+  $('passRemaining').value = state.pass.remaining;
+  $('passTier').addEventListener('change',function(){state.pass.tier=Number(this.value);
+    if(state.pass.tier && !state.pass.remaining) state.pass.remaining=state.pass.tier;
+    $('passRemaining').value=state.pass.remaining; save(); scheduleCalc();});
+  $('passActivation').addEventListener('change',function(){state.pass.activationDate=this.value;save();scheduleCalc();});
+  $('passRemaining').addEventListener('change',function(){state.pass.remaining=Number(this.value);save();scheduleCalc();});
+  $('ciDate').value = todayStr(); $('leaveDate').value=todayStr(); $('planDate').value=todayStr();
+}
+function passExpiry(){ return state.pass.activationDate ? fmt(addDays(parseDate(state.pass.activationDate),30)) : ''; }
+function renderPassInfo(){
+  var el=$('passInfo');
+  if(!state.pass.tier){ el.textContent='当前没有计次票，算法会从规划开始日决定何时激活。'; return; }
+  el.textContent='当前 '+state.pass.tier+' 次卡，激活日 '+state.pass.activationDate+'，有效期至 '+passExpiry()+
+    '，剩余 '+state.pass.remaining+' 次。';
+}
+function buildForecast(){
+  var s=state.settings, out=[], leave=new Set(state.leaveDates);
+  var planned={}; state.plannedTrips.forEach(function(p){(planned[p.date]=planned[p.date]||[]).push(p);});
+  var checked={}; state.checkins.forEach(function(c){checked[c.date]=(checked[c.date]||0)+c.count;});
+  for(var d=parseDate(s.startDate); d<=parseDate(s.endDate); d=addDays(d,1)){
+    var iso=fmt(d), fares=[];
+    if(isWorkday(iso) && !leave.has(iso)){
+      for(var i=0;i<s.commuteTrips;i++) fares.push(Number(s.commuteFare));
+    } else {
+      for(var j=0;j<s.weekendTrips;j++) fares.push(Number(s.weekendFare));
+    }
+    (planned[iso]||[]).forEach(function(p){for(var k=0;k<p.count;k++)fares.push(Number(p.fare));});
+    // Trips already checked in on the start date are done; don't forecast them again.
+    if(iso===s.startDate && checked[iso]) fares = fares.slice(Math.min(checked[iso], fares.length));
+    out.push({date:iso, fares:fares, work:isWorkday(iso)&&!leave.has(iso)});
+  }
+  return out;
+}
+function initialState(forecast){
+  var s=state.settings, remaining=0, expiryIdx=-1;
+  if(state.pass.tier>0 && state.pass.remaining>0 && passExpiry()>=s.startDate){
+    remaining=state.pass.remaining;
+    expiryIdx=Math.round((parseDate(passExpiry())-parseDate(s.startDate))/86400000);
+  }
+  var dc=0;
+  state.checkins.forEach(function(c){
+    if(c.method==='direct' && c.date<s.startDate && c.date.slice(0,7)===s.startDate.slice(0,7))
+      dc += c.fare*c.count;
+  });
+  return {remaining:remaining, expiryIdx:expiryIdx, directCum:Math.min(90,dc)};
+}
+var lastResult=null, lastForecast=null;
+function calculate(){
+  renderPassInfo(); renderCheckins(); renderLeavePlan();
+  var forecast=buildForecast(); lastForecast=forecast;
+  if(!forecast.length){ $('recommendation').innerHTML='<p class="warn">结束日期要晚于开始日期。</p>'; return; }
+  $('recommendation').innerHTML='<p class="hint">计算中…</p>';
+  setTimeout(function(){
+    var init=initialState(forecast);
+    var result=MetroOptimizer.optimize(forecast, init);
+    var direct=MetroOptimizer.allDirectCost(forecast, init.directCum);
+    lastResult=result;
+    var firstAct=result.activations[0];
+    var html='';
+    if(state.pass.tier>0 && init.remaining>0){
+      var expiryDay=result.daily.find(function(d){return d.date===passExpiry();});
+      html='<p>当前卡剩余 <b>'+init.remaining+' 次</b>，有效期至 <b>'+passExpiry()+'</b>。'+
+        (firstAct ? '按预计出行，下一张建议 <b>'+firstAct.date+' 激活 '+firstAct.count+' 次卡</b>。'
+                  : '规划区间内不用再买卡。')+'</p>';
+    } else if(firstAct && firstAct.date===state.settings.startDate){
+      html='<p class="big">建议 '+firstAct.date+' 激活 <span class="accent">'+firstAct.count+' 次卡</span></p>';
+    } else if(firstAct){
+      html='<p class="big">先直接刷，<span class="accent">'+firstAct.date+'</span> 再激活 '+firstAct.count+' 次卡</p>'+
+           '<p class="hint">开始时机确实影响优惠：提前激活会让31天有效期被假期或周末吃掉，次数过期作废；推迟到窗口能装满工作日时再激活，总价更低。</p>';
+    } else {
+      html='<p class="big">规划区间内<span class="accent">不用买计次票</span>，直接刷更划算</p>';
+    }
+    $('recommendation').innerHTML=html;
+    var trips=forecast.reduce(function(a,d){return a+d.fares.length;},0);
+    $('stats').innerHTML=
+      stat('预计乘车',trips+' 次')+stat('最优预计总价',money(result.cost))+
+      stat('全程直接刷',money(direct))+stat('预计省下',money(Math.max(0,direct-result.cost)))+
+      stat('计次票乘车',result.passTrips+' 次')+stat('直接刷',result.directTrips+' 次');
+    $('planTable').innerHTML = result.activations.length ?
+      '<table><tr><th>激活日期</th><th>档位</th><th>价格</th><th>有效期至</th></tr>'+
+      result.activations.map(function(a){return '<tr><td>'+a.date+'</td><td>'+a.count+' 次</td><td>'+a.price+' 元</td><td>'+
+        fmt(addDays(parseDate(a.date),30))+'</td></tr>';}).join('')+'</table>'
+      : '<p class="hint">无激活计划。</p>';
+    renderCalendar(forecast,result);
+  },30);
+}
+function stat(k,v){return '<div class="stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';}
+function renderCalendar(forecast,result){
+  var byDate={}; result.daily.forEach(function(d){byDate[d.date]=d;});
+  $('calendar').innerHTML=forecast.slice(0,42).map(function(day){
+    var plan=byDate[day.date]||{passUsed:0,directCount:0};
+    var dots='';
+    for(var i=0;i<plan.passUsed;i++)dots+='<span class="dot p"></span>';
+    for(var j=0;j<plan.directCount;j++)dots+='<span class="dot r"></span>';
+    var act=plan.activate?'<div><span class="tag orange">激活'+plan.activate.count+'次</span></div>':'';
+    var label=day.work?'工作日':(MAKEUP.has(day.date)?'调休':'休息');
+    return '<div class="day'+(day.work?'':' off')+(plan.activate?' act':'')+'"><div class="d">'+
+      day.date.slice(5)+' <span class="hint">'+label+'</span></div>'+act+'<div>'+dots+'</div>'+
+      (plan.passUsed||plan.directCount?'<div class="hint">剩'+plan.remainingAfter+'次</div>':'')+'</div>';
+  }).join('');
+}
+var calcTimer=null;
+function scheduleCalc(){ clearTimeout(calcTimer); calcTimer=setTimeout(calculate,250); }
+
+function addCheckin(date,type,method,fare,count){
+  state.checkins.push({id:Date.now()+Math.random(),date:date,type:type,method:method,fare:Number(fare),count:Number(count)});
+  if(method==='pass' && state.pass.tier>0)
+    state.pass.remaining=Math.max(0,state.pass.remaining-Number(count));
+  $('passRemaining').value=state.pass.remaining;
+  save(); scheduleCalc();
+}
+function renderCheckins(){
+  var list=state.checkins.slice().sort(function(a,b){return b.date.localeCompare(a.date);}).slice(0,30);
+  $('checkinList').innerHTML=list.length?list.map(function(c){
+    return '<li class="item"><span>'+c.date+' · '+c.type+' · '+
+      (c.method==='pass'?'<span class="tag">计次票</span>':'<span class="tag red">直接刷</span>')+
+      ' ×'+c.count+'（单程'+c.fare+'元）</span>'+
+      '<button class="small secondary" data-del="'+c.id+'">删除</button></li>';
+  }).join(''):'<li class="hint">还没有打卡记录。</li>';
+  document.querySelectorAll('[data-del]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var c=state.checkins.find(function(x){return String(x.id)===btn.dataset.del;});
+      if(c && c.method==='pass' && state.pass.tier>0)
+        state.pass.remaining=Math.min(state.pass.tier,state.pass.remaining+c.count);
+      state.checkins=state.checkins.filter(function(x){return String(x.id)!==btn.dataset.del;});
+      $('passRemaining').value=state.pass.remaining; save(); scheduleCalc();
+    });
+  });
+}
+function renderLeavePlan(){
+  var parts=[];
+  if(state.leaveDates.length)parts.push('不通勤：'+state.leaveDates.slice().sort().join('、'));
+  if(state.plannedTrips.length)parts.push('额外行程：'+state.plannedTrips.map(function(p){
+    return p.date+' ×'+p.count+'（'+p.fare+'元）';}).join('、'));
+  $('leavePlanList').innerHTML=parts.length?parts.join('<br>')+'<br><button class="small secondary" id="clearLeavePlan">清空假期与额外行程</button>'
+    :'暂无年假或额外行程。';
+  var btn=$('clearLeavePlan');
+  if(btn)btn.addEventListener('click',function(){state.leaveDates=[];state.plannedTrips=[];save();scheduleCalc();});
+}
+
+document.querySelectorAll('[data-checkin]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var parts=btn.dataset.checkin.split('-');
+    var isWeekend=parts[0]==='weekend';
+    addCheckin(todayStr(), isWeekend?'周末出行':'通勤', parts[1],
+      isWeekend?state.settings.weekendFare:state.settings.commuteFare, 1);
+  });
+});
+$('addCheckin').addEventListener('click',function(){
+  addCheckin($('ciDate').value,$('ciType').value,$('ciMethod').value,$('ciFare').value,$('ciCount').value);
+});
+document.querySelectorAll('[data-activate]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    state.pass={tier:Number(btn.dataset.activate),activationDate:todayStr(),remaining:Number(btn.dataset.activate)};
+    $('passTier').value=state.pass.tier;$('passActivation').value=state.pass.activationDate;
+    $('passRemaining').value=state.pass.remaining;save();scheduleCalc();
+  });
+});
+$('clearPass').addEventListener('click',function(){
+  state.pass={tier:0,activationDate:'',remaining:0};
+  $('passTier').value=0;$('passActivation').value='';$('passRemaining').value=0;save();scheduleCalc();
+});
+$('preset2027').addEventListener('click',function(){
+  state.settings.startDate='2027-01-04';state.settings.endDate='2027-12-31';
+  $('startDate').value=state.settings.startDate;$('endDate').value=state.settings.endDate;save();scheduleCalc();
+});
+$('presetToday').addEventListener('click',function(){
+  state.settings.startDate=todayStr();
+  state.settings.endDate=fmt(addDays(new Date(),364));
+  $('startDate').value=state.settings.startDate;$('endDate').value=state.settings.endDate;save();scheduleCalc();
+});
+$('addLeave').addEventListener('click',function(){
+  if($('leaveDate').value && !state.leaveDates.includes($('leaveDate').value))
+    state.leaveDates.push($('leaveDate').value);
+  save();scheduleCalc();
+});
+$('addPlan').addEventListener('click',function(){
+  if($('planDate').value)state.plannedTrips.push({date:$('planDate').value,
+    count:Number($('planCount').value),fare:Number($('planFare').value)});
+  save();scheduleCalc();
+});
+$('runSensitivity').addEventListener('click',function(){
+  var forecast=lastForecast||buildForecast(), init=initialState(forecast);
+  $('sensitivity').innerHTML='<p class="hint">计算中，区间越长越慢…</p>';
+  setTimeout(function(){
+    var rows=[];
+    var optimal=MetroOptimizer.optimize(forecast,init);
+    rows.push(['动态最优（算法自选激活日）',optimal.cost]);
+    MetroOptimizer.TIERS.forEach(function(t){
+      var r=MetroOptimizer.optimize(forecast,{remaining:t.count,expiryIdx:30,directCum:init.directCum});
+      rows.push(['开始日就激活 '+t.count+' 次卡',r.cost+t.price]);
+    });
+    [3,7,14].forEach(function(delay){
+      if(delay>=forecast.length)return;
+      var head=forecast.slice(0,delay), tail=forecast.slice(delay);
+      var headCost=MetroOptimizer.allDirectCost(head,init.directCum);
+      var dc=init.directCum;
+      head.forEach(function(d,i){
+        dc=Math.min(90,dc+d.fares.reduce(function(a,x){return a+x;},0));
+        if(i+1<head.length&&head[i+1].date.slice(0,7)!==d.date.slice(0,7))dc=0;
+      });
+      if(tail.length&&head.length&&tail[0].date.slice(0,7)!==head[head.length-1].date.slice(0,7))dc=0;
+      var r=MetroOptimizer.optimize(tail,{remaining:0,expiryIdx:-1,directCum:dc});
+      rows.push(['先直接刷 '+delay+' 天再按最优买',headCost+r.cost]);
+    });
+    rows.push(['全程直接刷',MetroOptimizer.allDirectCost(forecast,init.directCum)]);
+    $('sensitivity').innerHTML='<table><tr><th>策略</th><th>预计总价</th><th>比最优多花</th></tr>'+
+      rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+money(r[1])+'</td><td>'+
+        money(Math.max(0,r[1]-optimal.cost))+'</td></tr>';}).join('')+'</table>';
+  },30);
+});
+$('exportBtn').addEventListener('click',function(){
+  var blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='metro-pass-data.json';a.click();URL.revokeObjectURL(a.href);
+});
+$('importFile').addEventListener('change',function(){
+  var file=this.files[0];if(!file)return;
+  file.text().then(function(text){
+    state=JSON.parse(text);save();location.reload();
+  }).catch(function(){alert('导入失败：文件不是有效的 JSON');});
+});
+$('resetBtn').addEventListener('click',function(){
+  if(confirm('清空全部设置和打卡记录？')){localStorage.removeItem(KEY);location.reload();}
+});
+
+bindSettings();
+calculate();
+</script>
+</body>
+</html>
